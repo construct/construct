@@ -164,6 +164,9 @@ class CipherError(ConstructError):
 #===============================================================================
 def singleton(arg):
     x = arg()
+    if isinstance(arg, type):
+        # the instance replaces its class under the same name, so pickle has to refer to the instance by that name
+        arg.__reduce__ = lambda self: arg.__name__
     return x
 
 
