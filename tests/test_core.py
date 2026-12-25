@@ -1959,6 +1959,22 @@ def test_pickling_constructs_issue_894():
 
     cloudpickle.dumps(fundus_header)
 
+def test_pickling_singletons_issue_1018():
+    import pickle
+
+    for d in [GreedyBytes, VarInt, ZigZag, Flag, Index, Error, Pickled, Numpy, Tell, Pass, Terminated]:
+        assert pickle.loads(pickle.dumps(d)) is d
+
+    d = Struct(
+        "flag" / Flag,
+        "padding" / Padded(4, Pass),
+        "data" / GreedyBytes,
+    )
+    du = pickle.loads(pickle.dumps(d))
+    data = b"\x01\x00\x00\x00\x00abc"
+    assert du.parse(data) == d.parse(data)
+    assert du.build(du.parse(data)) == data
+
 def test_exposing_members_attributes():
     d = Struct(
         "animal" / Enum(Byte, giraffe=1),
