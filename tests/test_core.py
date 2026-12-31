@@ -195,6 +195,14 @@ def test_varint():
     assert raises(d.build, None) == IntegerError
     assert raises(d.sizeof) == SizeofError
 
+def test_varint_too_long():
+    d = VarInt
+    for n in [2**100, 2**1000, 2**7000]:
+        assert d.parse(d.build(n)) == n
+    assert d.parse(b"\x80" * 9999 + b"\x01") == 1 << (7 * 9999)
+    assert raises(d.parse, b"\x80" * 10000 + b"\x00") == IntegerError
+    assert raises(d.parse, b"\x80" * 10001) == IntegerError
+
 def test_varint_issue_705():
     # no asserts needed
     d = Struct('namelen' / VarInt, 'name' / Bytes(this.namelen))
