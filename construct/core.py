@@ -1597,6 +1597,10 @@ def Int24sn():
     return BytesInteger(3, signed=True, swapped=native)
 
 
+# A VarInt longer than this is rejected, so a malformed stream cannot
+# make the parser accumulate an unbounded number of bytes.
+maxvarintbytes = 10000
+
 @singleton
 class VarInt(Construct):
     r"""
@@ -1607,7 +1611,7 @@ class VarInt(Construct):
     Parses into an integer. Builds from an integer. Size is undefined.
 
     :raises StreamError: requested reading negative amount, could not read enough bytes, requested writing different amount than actual data, or could not write all bytes
-    :raises IntegerError: given a negative value, or not an integer
+    :raises IntegerError: given a negative value, or not an integer, or encoded value is longer than maxvarintbytes bytes
 
     Example::
 
@@ -1618,16 +1622,29 @@ class VarInt(Construct):
     """
 
     def _parse(self, stream, context, path):
-        acc = []
+        buf = bytearray()
         while True:
+            if len(buf) >= maxvarintbytes:
+                raise IntegerError(f"VarInt is too long, more than {maxvarintbytes} bytes", path=path)
             b = byte2int(stream_read(stream, 1, path))
-            acc.append(b & 0b01111111)
+            buf.append(b & 0b01111111)
             if b & 0b10000000 == 0:
                 break
-        num = 0
-        for b in reversed(acc):
-            num = (num << 7) | b
-        return num
+        # Repack the 7-bit groups into bytes in linear time, instead of
+        # shifting an ever-growing integer, which is quadratic.
+        acc = bytearray()
+        bits = 0
+        pending = 0
+        for group in buf:
+            pending |= group << bits
+            bits += 7
+            while bits >= 8:
+                acc.append(pending & 0xff)
+                pending >>= 8
+                bits -= 8
+        if bits:
+            acc.append(pending)
+        return int.from_bytes(acc, "little")
 
     def _build(self, obj, stream, context, path):
         if not isinstance(obj, int):
